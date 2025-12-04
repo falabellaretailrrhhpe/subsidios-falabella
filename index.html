@@ -17,16 +17,11 @@
        PALETA FALABELLA (Brandbook)
        ============================ */
     :root {
-      /* Verde Falabella principal */
       --falabella-green: #c6d420;
-      /* Verde intermedio / oscuro */
       --green-mid: #026826;
       --green-dark: #013f16;
-
-      /* Magenta ofertas / llamados */
       --magenta: #f73eab;
 
-      /* Apoyos neutros */
       --bg-soft: #f3f4f6;
       --card-bg: #ffffff;
       --border: #e5e7eb;
@@ -404,6 +399,53 @@
       display: none;
     }
 
+    /* DIALOGO ELECCIÓN (foto / archivo en móvil) */
+    .choice-dialog {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+    }
+
+    .choice-dialog-inner {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 10px 12px;
+      max-width: 240px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.35);
+      font-size: 0.8rem;
+    }
+
+    .choice-dialog-inner p {
+      margin: 0 0 8px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .choice-btn {
+      border: none;
+      border-radius: 999px;
+      padding: 6px 10px;
+      margin: 4px;
+      font-size: 0.75rem;
+      cursor: pointer;
+    }
+
+    .choice-btn.camera-btn {
+      background: var(--falabella-green);
+      color: #111827;
+    }
+
+    .choice-btn.file-btn {
+      background: #e5e7eb;
+      color: #111827;
+    }
+
     /* PANEL DERECHA */
     .info-list {
       list-style: none;
@@ -593,15 +635,22 @@
     </div>
   </div>
 
-  <!-- Input de archivo oculto (para móvil / desktop) -->
-  <!-- Quitar capture="environment" para que en móvil pregunte foto o archivo -->
-  <input type="file" id="hidden-file-input" accept="image/*" />
+  <!-- Inputs ocultos: uno para cámara, otro para archivos -->
+  <input type="file" id="hidden-file-input-camera" accept="image/*" capture="environment" />
+  <input type="file" id="hidden-file-input-gallery" accept="image/*" />
 
   <script>
     const operationSelect = document.getElementById("operation-select");
     const zonesContainer = document.getElementById("zones-container");
     const generateBtn = document.getElementById("generate-btn");
-    const hiddenFileInput = document.getElementById("hidden-file-input");
+
+    const inputCamera = document.getElementById("hidden-file-input-camera");
+    const inputGallery = document.getElementById("hidden-file-input-gallery");
+
+    // Detección simple de móvil
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+      navigator.userAgent
+    );
 
     // Configuración según tipo de operación
     const OPERATIONS = {
@@ -714,9 +763,15 @@
 
         // eventos
         const openFileSelector = () => {
-          hiddenFileInput.value = "";
-          hiddenFileInput.dataset.targetIndex = index;
-          hiddenFileInput.click();
+          if (!isMobile) {
+            // En PC: directamente subir archivo
+            inputGallery.value = "";
+            inputGallery.dataset.targetIndex = index;
+            inputGallery.click();
+          } else {
+            // En móvil: mostrar diálogo "Tomar foto / Subir archivo"
+            showChoiceDialog(index);
+          }
         };
 
         dropZone.addEventListener("click", openFileSelector);
@@ -746,9 +801,63 @@
       updateGenerateButtonState();
     });
 
-    hiddenFileInput.addEventListener("change", (ev) => {
+    function showChoiceDialog(index) {
+      const zoneCard = zonesContainer.querySelector(
+        `.zone-card[data-index="${index}"]`
+      );
+      if (!zoneCard) return;
+
+      // Eliminar diálogo previo si existe
+      const existing = zoneCard.querySelector(".choice-dialog");
+      if (existing) existing.remove();
+
+      const dialog = document.createElement("div");
+      dialog.className = "choice-dialog";
+      dialog.innerHTML = `
+        <div class="choice-dialog-inner">
+          <p>¿Qué deseas hacer?</p>
+          <button type="button" class="choice-btn camera-btn">Tomar foto</button>
+          <button type="button" class="choice-btn file-btn">Subir archivo</button>
+        </div>
+      `;
+      zoneCard.appendChild(dialog);
+
+      const cameraBtn = dialog.querySelector(".camera-btn");
+      const fileBtn = dialog.querySelector(".file-btn");
+
+      cameraBtn.addEventListener("click", () => {
+        dialog.remove();
+        inputCamera.value = "";
+        inputCamera.dataset.targetIndex = index;
+        inputCamera.click();
+      });
+
+      fileBtn.addEventListener("click", () => {
+        dialog.remove();
+        inputGallery.value = "";
+        inputGallery.dataset.targetIndex = index;
+        inputGallery.click();
+      });
+
+      // Cerrar si se toca fuera del cuadro
+      dialog.addEventListener("click", (ev) => {
+        if (ev.target === dialog) {
+          dialog.remove();
+        }
+      });
+    }
+
+    inputCamera.addEventListener("change", (ev) => {
       const file = ev.target.files[0];
-      const index = parseInt(hiddenFileInput.dataset.targetIndex, 10);
+      const index = parseInt(inputCamera.dataset.targetIndex, 10);
+      if (file && file.type.startsWith("image/")) {
+        handleImageFile(file, index);
+      }
+    });
+
+    inputGallery.addEventListener("change", (ev) => {
+      const file = ev.target.files[0];
+      const index = parseInt(inputGallery.dataset.targetIndex, 10);
       if (file && file.type.startsWith("image/")) {
         handleImageFile(file, index);
       }
@@ -859,13 +968,12 @@
           imgWidth *= scale;
           imgHeight *= scale;
 
-          // Si no cabe en la página actual, nueva página
+          // Nueva página si no cabe
           if (yPosition + imgHeight > pageHeight - margin) {
             doc.addPage();
             yPosition = margin;
           }
 
-          // Centrar horizontalmente
           const xPosition = (pageWidth - imgWidth) / 2;
 
           doc.addImage(item.dataUrl, "JPEG", xPosition, yPosition, imgWidth, imgHeight);
