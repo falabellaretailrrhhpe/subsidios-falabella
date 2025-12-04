@@ -594,7 +594,8 @@
   </div>
 
   <!-- Input de archivo oculto (para móvil / desktop) -->
-  <input type="file" id="hidden-file-input" accept="image/*" capture="environment" />
+  <!-- Quitar capture="environment" para que en móvil pregunte foto o archivo -->
+  <input type="file" id="hidden-file-input" accept="image/*" />
 
   <script>
     const operationSelect = document.getElementById("operation-select");
@@ -837,23 +838,37 @@
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const margin = 10;
+        const maxWidth = pageWidth - 2 * margin;
+        const maxHeight = pageHeight - 2 * margin;
+
         let yPosition = margin;
 
         const orderedImages = [...images].sort((a, b) => a.index - b.index);
 
         for (const item of orderedImages) {
           const imgEl = await loadImage(item.dataUrl);
-          const availableWidth = pageWidth - 2 * margin;
-          const ratio = imgEl.height / imgEl.width;
-          const imgWidth = availableWidth;
-          const imgHeight = imgWidth * ratio;
 
+          // Escalado manteniendo proporción (sin distorsión)
+          let imgWidth = imgEl.width;
+          let imgHeight = imgEl.height;
+
+          const widthRatio = maxWidth / imgWidth;
+          const heightRatio = maxHeight / imgHeight;
+          const scale = Math.min(widthRatio, heightRatio);
+
+          imgWidth *= scale;
+          imgHeight *= scale;
+
+          // Si no cabe en la página actual, nueva página
           if (yPosition + imgHeight > pageHeight - margin) {
             doc.addPage();
             yPosition = margin;
           }
 
-          doc.addImage(item.dataUrl, "JPEG", margin, yPosition, imgWidth, imgHeight);
+          // Centrar horizontalmente
+          const xPosition = (pageWidth - imgWidth) / 2;
+
+          doc.addImage(item.dataUrl, "JPEG", xPosition, yPosition, imgWidth, imgHeight);
           yPosition += imgHeight + 6;
         }
 
